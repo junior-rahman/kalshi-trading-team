@@ -25,3 +25,18 @@ __pycache__/
 *$py.class
 .mypy_cache/
 .pytest_cache/
+
+# Runtime databases
+*.db
+
+# Runtime output
+sse_output.txt
+
+# Calibration experiment: the dataset IS the deliverable and CI runners are
+# ephemeral, so this one database is tracked despite the *.db rule above.
+!research/predictions.db
+research/logs/
+
+# Virtualenvs
+.venv/
+venv/
