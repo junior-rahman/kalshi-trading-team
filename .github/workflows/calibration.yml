@@ -54,6 +54,7 @@ jobs:
         run: pytest research/ -q
 
       - name: Settle and collect
+        id: collect
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -74,8 +75,13 @@ jobs:
             echo '```'
           } > research/REPORT.md
 
+      # Only a run that actually collected may commit. Previously this was
+      # `if: always()`, so a failed collection still rewrote REPORT.md with a
+      # new timestamp, committed it, and looked exactly like a healthy day.
+      # 94 consecutive failures reached main as "calibration sample <date>".
+      # A broken day must now leave a gap and a red run, not a green commit.
       - name: Commit dataset and report
-        if: always()
+        if: steps.collect.outcome == 'success'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

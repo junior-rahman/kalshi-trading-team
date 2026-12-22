@@ -11,6 +11,7 @@ Run with:
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 from research.analyze import (
     _fee_cents,
@@ -173,3 +174,53 @@ class TestSimulate:
         result = simulate(rows, edge=0.10, min_confidence=0.0)
         assert result["deployed_cents"] == 80
         assert result["gross_cents"] == 20
+
+
+# ---------------------------------------------------------------------------
+# Reliability of the pipeline itself
+#
+# The study ran 94 scheduled times without collecting a single prediction, and
+# every one of those days reached main as a commit titled "calibration sample".
+# Two properties stop that happening again, and both are asserted here rather
+# than trusted.
+# ---------------------------------------------------------------------------
+
+
+def test_the_api_key_is_not_put_in_the_url():
+    """A key in a query string is recorded by every proxy and access log."""
+    source = (Path(__file__).parent / "predict.py").read_text()
+
+    assert 'params={"key"' not in source, "the API key is back in the query string"
+    assert '"x-goog-api-key"' in source
+
+
+def test_a_failed_collection_cannot_commit():
+    """The commit step must be gated on collection, not on `always()`.
+
+    This is the exact mechanism that hid 94 failures: the report was rebuilt
+    with a fresh timestamp and committed regardless of whether any prediction
+    was recorded, so a dead pipeline produced a healthy-looking daily commit.
+    """
+    workflow = (
+        Path(__file__).parent.parent / ".github" / "workflows" / "calibration.yml"
+    ).read_text()
+
+    commit_step = workflow.split("- name: Commit dataset and report")[1]
+    guard = commit_step.split("run:")[0]
+
+    assert "if: steps.collect.outcome == 'success'" in guard
+    assert "if: always()" not in guard, "a failed run can still commit a timestamp"
+
+
+def test_the_report_distinguishes_waiting_from_stalled():
+    """Settled count alone cannot tell a young study from a dead one.
+
+    Six settled and nothing recorded since September looks identical to six
+    settled and fifty awaiting settlement, which is why three months passed
+    unnoticed. The report must print what has been recorded, not only what has
+    resolved.
+    """
+    source = (Path(__file__).parent / "analyze.py").read_text()
+
+    assert "awaiting settlement" in source
+    assert "totals.get(args.variant)" in source

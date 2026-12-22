@@ -241,7 +241,10 @@ async def _call_gemini(
     try:
         async with session.post(
             f"{GEMINI_BASE}/models/{model}:generateContent",
-            params={"key": api_key},
+            # The key goes in a header, not the query string: a URL is recorded
+            # by proxies, CDNs and server access logs, and this one is sent on
+            # every call. Google's API accepts either form.
+            headers={"x-goog-api-key": api_key},
             json=body,
         ) as resp:
             if resp.status != 200:
