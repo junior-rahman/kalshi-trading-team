@@ -8,11 +8,13 @@ engine trades only house money from then on.
 
 import asyncio
 import os
+from datetime import UTC, date, datetime
 
 from core.constants import HARD_FLOOR_CENTS
 from core.logger import get_logger
 from core.shared_utils import (
     format_cents_to_dollars,
+    get_env_float,
     validate_amount_not_exceeding,
     validate_positive_amount,
 )
@@ -32,6 +34,11 @@ class RecursiveVault:
         self.DAILY_PROFIT_THRESHOLD_CENTS = int(os.getenv("VAULT_PROFIT_THRESHOLD_CENTS", "5000"))
         self.HARD_FLOOR_CENTS = HARD_FLOOR_CENTS
         self.KILL_SWITCH_THRESHOLD_PCT = 0.85
+        # Stop trading for the rest of the day once this fraction of the day's
+        # opening balance is gone. Expressed as a fraction rather than a cash
+        # figure so it scales with the account: a fixed dollar limit larger
+        # than the balance never triggers at all.
+        self.DAILY_LOSS_LIMIT_PCT = get_env_float("VAULT_DAILY_LOSS_LIMIT_PCT", 0.50)
         # Explicit arg wins, then GHOST_VAULT_DB, then the production default.
         # Without this the path is unredirectable, so tests persist reservations
         # into the real database and leak them into each other.
@@ -40,6 +47,11 @@ class RecursiveVault:
 
         self.start_of_day_balance = 0
         self.current_balance = 0
+        # The UTC date start_of_day_balance belongs to. Without it the opening
+        # balance is captured once at initialize() and never again, so a
+        # "daily" limit would be a once-ever limit that halts the engine
+        # permanently after one bad day instead of resuming tomorrow.
+        self._sod_date: date | None = None
         self.is_locked = False
         self.kill_switch_active = False
         self.initialized = False
@@ -51,6 +63,44 @@ class RecursiveVault:
         # Initialize DB Schema
         if not self.test_mode:
             self._ensure_db_schema()
+
+    def roll_day(self, balance_cents: int | None = None) -> bool:
+        """Start a new trading day if the UTC date has changed.
+
+        Returns True when the opening balance was re-captured. Called before
+        each daily-limit check so a halted day does not halt every day after it.
+        """
+        today = datetime.now(UTC).date()
+        if self._sod_date == today:
+            return False
+
+        self._sod_date = today
+        self.start_of_day_balance = (
+            balance_cents if balance_cents is not None else self.current_balance
+        )
+        return True
+
+    def daily_loss_cents(self) -> int:
+        """How much of today's opening balance has been lost. Never negative."""
+        return max(0, self.start_of_day_balance - self.current_balance)
+
+    def daily_loss_limit_cents(self) -> int:
+        """The most today may lose before trading stops."""
+        return int(self.start_of_day_balance * self.DAILY_LOSS_LIMIT_PCT)
+
+    def daily_loss_limit_breached(self) -> bool:
+        """Whether today's losses have reached the limit.
+
+        Rolls the day over first, so yesterday's breach does not block today.
+        A limit of zero or a zero opening balance disables the check rather
+        than halting everything, since 0 >= 0 would otherwise refuse every
+        trade on an uninitialised vault.
+        """
+        self.roll_day()
+        limit = self.daily_loss_limit_cents()
+        if limit <= 0:
+            return False
+        return self.daily_loss_cents() >= limit
 
     def _ensure_db_schema(self):
         """Ensure the local SQLite schema is ready for persistence."""
@@ -79,6 +129,7 @@ class RecursiveVault:
         """Set the opening balance; this is the start-of-day figure the profit lock measures from."""
         async with self._lock:
             self.start_of_day_balance = current_balance_cents
+            self._sod_date = datetime.now(UTC).date()
             self.current_balance = current_balance_cents
             self.initialized = True
 

@@ -54,6 +54,7 @@ jobs:
         run: pytest research/ -q
 
       - name: Settle and collect
+        id: collect
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -74,16 +75,29 @@ jobs:
             echo '```'
           } > research/REPORT.md
 
+      # Only a run that actually collected may commit. Previously this was
+      # `if: always()`, so a failed collection still rewrote REPORT.md with a
+      # new timestamp, committed it, and looked exactly like a healthy day.
+      # 94 consecutive failures reached main as "calibration sample <date>".
+      # A broken day must now leave a gap and a red run, not a green commit.
       - name: Commit dataset and report
-        if: always()
+        if: steps.collect.outcome == 'success'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f research/predictions.db research/REPORT.md
-          if git diff --staged --quiet; then
-            echo "Nothing changed this run."
+          # Commit only when the DATASET changed. Gating on the report
+          # instead is what produced 50 "calibration sample" commits whose
+          # only content was a new timestamp: the report is regenerated every
+          # run, so it always differs, even when nothing was collected. Run 96
+          # proved the first version of this guard was not enough -- it
+          # succeeded, stored 0 predictions, and still committed.
+          # Settlements count as data: they change the database too.
+          git add -f research/predictions.db
+          if git diff --staged --quiet -- research/predictions.db; then
+            echo "No new predictions or settlements this run; report left as is."
             exit 0
           fi
+          git add -f research/REPORT.md
           git commit -m "chore(research): calibration sample $(date -u +%F) [skip ci]"
           git pull --rebase --autostash
           git push

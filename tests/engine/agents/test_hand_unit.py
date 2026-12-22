@@ -31,6 +31,11 @@ def mock_vault():
     vault.reserve_funds.return_value = True
     vault.confirm_reservation = MagicMock()
     vault.release_reservation = MagicMock()
+    # A MagicMock answers every call truthily, so without this the daily-loss
+    # guard reads "breached" and every order in this file is refused.
+    vault.daily_loss_limit_breached.return_value = False
+    vault.daily_loss_cents.return_value = 0
+    vault.daily_loss_limit_cents.return_value = 25000
     return vault
 
 

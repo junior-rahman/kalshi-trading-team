@@ -172,12 +172,26 @@ def simulate(
     }
 
 
-def _report(rows: list[sqlite3.Row], args: argparse.Namespace) -> None:
-    """Print the full scoring report for one variant."""
+def _report(
+    rows: list[sqlite3.Row],
+    args: argparse.Namespace,
+    totals: tuple[int, int] | None = None,
+) -> None:
+    """Print the full scoring report for one variant.
+
+    `totals` is the (recorded, settled) pair for this variant. It is printed
+    because the settled count alone cannot distinguish a study that is waiting
+    for markets to close from one that stopped collecting months ago: both show
+    the same number. The daily job committed a fresh report for 94 consecutive
+    days while recording nothing, and the report could not say so.
+    """
     scores = paired_brier(rows)
 
     print(f"\n{'=' * 62}")
     print(f"  variant: {args.variant}    settled markets: {scores['n']}")
+    if totals is not None:
+        recorded, settled_n = totals
+        print(f"  recorded: {recorded}    awaiting settlement: {recorded - settled_n}")
     print(f"{'=' * 62}")
 
     print("\nForecast accuracy (lower is better)")
@@ -241,7 +255,7 @@ def main() -> None:
         print(f"Collected so far (total, resolved): {totals}")
         return
 
-    _report(rows, args)
+    _report(rows, args, totals.get(args.variant))
 
 
 if __name__ == "__main__":
