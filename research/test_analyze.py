@@ -212,6 +212,27 @@ def test_a_failed_collection_cannot_commit():
     assert "if: always()" not in guard, "a failed run can still commit a timestamp"
 
 
+def test_a_run_that_collects_nothing_cannot_commit():
+    """Succeeding is not the same as collecting.
+
+    Run 96 succeeded, stored 0 predictions, and still committed a fresh
+    "calibration sample" -- because the report is regenerated every run and so
+    always differs. Gating on the report is what produced 50 timestamp-only
+    commits. The dataset is the thing that must have changed.
+    """
+    workflow = (
+        Path(__file__).parent.parent / ".github" / "workflows" / "calibration.yml"
+    ).read_text()
+
+    commit_step = workflow.split("- name: Commit dataset and report")[1]
+
+    assert "git diff --staged --quiet -- research/predictions.db" in commit_step, (
+        "the commit is not gated on the dataset changing"
+    )
+    # The bare form would pass whenever the regenerated report differs.
+    assert "if git diff --staged --quiet; then" not in commit_step
+
+
 def test_the_report_distinguishes_waiting_from_stalled():
     """Settled count alone cannot tell a young study from a dead one.
 
