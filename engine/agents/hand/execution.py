@@ -258,6 +258,20 @@ async def execute_order(
     if vault.current_balance < vault.HARD_FLOOR_CENTS:
         return {"success": False, "error": "Hard floor breach - emergency lockdown active"}
 
+    # 7. Check the daily loss limit. Sits with the other money checks rather
+    # than in the Brain, so it binds on every order however the order arrived:
+    # entries, and any future call site that reaches this function.
+    if vault.daily_loss_limit_breached():
+        lost = vault.daily_loss_cents() / 100
+        limit = vault.daily_loss_limit_cents() / 100
+        return {
+            "success": False,
+            "error": (
+                f"Daily loss limit reached: ${lost:.2f} lost against a "
+                f"${limit:.2f} limit. Trading stops until tomorrow."
+            ),
+        }
+
     # === LIVE TRADING ===
     if not kalshi_client:
         return {"success": False, "error": "Kalshi client unavailable - cannot execute trade"}

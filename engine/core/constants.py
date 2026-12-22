@@ -7,7 +7,7 @@ Eliminates duplication across main.py, gateway.py, and other modules.
 # AGENT IDENTIFIERS
 # ==============================================================================
 
-from core.shared_utils import get_env_float
+from core.shared_utils import get_env_float, get_env_int
 
 AGENT_ID_SOUL = 1
 AGENT_ID_SENSES = 2
@@ -156,5 +156,8 @@ HAND_KELLY_FRACTION = 0.25
 # Single source of truth: RecursiveVault and engine/config.py both read this.
 # It was previously written out separately in each, so changing one silently
 # left the others disagreeing about a safety limit.
-HARD_FLOOR_CENTS = 25500  # $255.00
+# Env-tunable because the figure only means something relative to the account
+# it guards: $255 describes a $300 bankroll, and pointing that floor at a $40
+# account halts every cycle with a hard-floor breach before any order is sent.
+HARD_FLOOR_CENTS = get_env_int("HARD_FLOOR_CENTS", 25500)  # default $255.00
 HAND_PROFIT_LOCK_THRESHOLD = 5000  # $50 profit triggers principal lock
