@@ -1,12 +1,12 @@
 # Calibration report
 
-_Updated 2026-12-27 18:21 UTC_
+_Updated 2026-12-28 23:08 UTC_
 
 ```
 
 ==============================================================
   variant: blind    settled markets: 6
-  recorded: 73    awaiting settlement: 67
+  recorded: 88    awaiting settlement: 82
 ==============================================================
 
 Forecast accuracy (lower is better)
