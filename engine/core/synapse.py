@@ -167,22 +167,50 @@ class PersistentQueue(Generic[T]):
 
 class Synapse:
     """
-    Central Message Broker using Persistent Queues.
-    Passed to all agents to replace direct references.
+    Central Message Broker (Passive Recorder).
+    Listens to EventBus and logs critical events to SQLite for persistence.
     """
     def __init__(self, db_path: str = "ghost_memory.db"):
         self.db_path = db_path
         
-        # 1. Opportunity Queue (Senses -> Brain)
+        # 1. Opportunity Queue (Log Senses -> Brain)
         self.opportunities = PersistentQueue[Opportunity](
             db_path, "queue_opportunities", Opportunity
         )
         
-        # 2. Execution Queue (Brain -> Hand)
+        # 2. Execution Queue (Log Brain -> Hand)
         self.executions = PersistentQueue[ExecutionSignal](
             db_path, "queue_executions", ExecutionSignal
         )
 
+    async def listen_to_bus(self, bus):
+        """Subscribe to engine events for logging."""
+        await bus.subscribe("OPPORTUNITY_FOUND", self._on_opportunity)
+        await bus.subscribe("EXECUTION_SIGNAL", self._on_execution)
+        print("[SYNAPSE] 🧠 Cortex listening to EventBus...")
+
+    async def _on_opportunity(self, message):
+        """Log opportunity to DB"""
+        try:
+            # Reconstruct model from dict payload
+            payload = message.payload
+            opp = Opportunity(**payload)
+            await self.opportunities.push(opp)
+            # print(f"[SYNAPSE] Logged Opportunity: {opp.ticker}")
+        except Exception as e:
+            print(f"[SYNAPSE][ERROR] Failed to log opportunity: {e}")
+
+    async def _on_execution(self, message):
+        """Log execution signal to DB"""
+        try:
+            payload = message.payload
+            sig = ExecutionSignal(**payload)
+            await self.executions.push(sig)
+            print(f"[SYNAPSE] Logged Execution Signal: {sig.target_opportunity.ticker}")
+        except Exception as e:
+            print(f"[SYNAPSE][ERROR] Failed to log execution: {e}")
+
     async def clear_all(self):
         """Emergency Wipe (Kill Switch Reset)"""
         # ... logic to truncate tables ...
+        pass

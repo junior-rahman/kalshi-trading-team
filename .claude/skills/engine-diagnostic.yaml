@@ -1,0 +1,136 @@
+name: engine-diagnostic
+description: Comprehensive health check for all common engine startup issues
+
+allowed_abilities:
+  - Run shell commands
+  - Search code
+  - Read files
+
+prompt: |
+  Diagnose Sentient Alpha engine startup issues by checking all common failure points.
+
+  ## Usage
+
+  ```bash
+  /engine-diagnostic           # Run full diagnostic
+  /engine-diagnostic --env     # Check environment variables only
+  /engine-diagnostic --db      # Check database setup only
+  /engine-diagnostic --network # Check API connectivity only
+  /engine-diagnostic --fix     # Attempt auto-fix for common issues
+  ```
+
+  ## Diagnostic Checklist
+
+  ### 1. Environment Variables
+  Check all required environment variables are set:
+  ```bash
+  # From engine/ directory
+  grep -E "^(GHOST_API_KEY|KALSHI_|SUPABASE_|GEMINI_|OPENROUTER_|IS_PRODUCTION)" .env
+  ```
+
+  Required variables:
+  - `GHOST_API_KEY` - API authentication
+  - `KALSHI_DEMO_KEY_ID` - Kalshi demo API key ID
+  - `KALSHI_DEMO_PRIVATE_KEY` - Kalshi demo RSA private key (PEM format)
+  - `SUPABASE_URL` - Database URL
+  - `SUPABASE_KEY` - Database key
+  - `GEMINI_API_KEY` or `OPENROUTER_API_KEY` - AI service
+  - `AUTH_PASSWORD` - Authentication password (any non-empty value)
+  - `IS_PRODUCTION` - "true" or "false"
+
+  ### 2. File Permissions
+  Check database and config files are accessible:
+  ```bash
+  # Database path (from engine/ directory)
+  ls -la ghost_memory.db
+  ls -la .env
+
+  # Check database exists and is readable
+  sqlite3 ghost_memory.db ".tables"
+  ```
+
+  ### 3. Network Connectivity
+  Test API endpoints are reachable:
+  ```bash
+  # Kalshi Demo API
+  curl -I https://demo-api.kalshi.co/trade-api/v2
+
+  # Kalshi Prod API (if IS_PRODUCTION=true)
+  curl -I https://api.kalshi.co/trade-api/v2
+
+  # Local HTTP API (should fail if engine not running)
+  curl -I http://localhost:3002/health
+  ```
+
+  ### 4. Database Schema
+  Verify SQLite tables exist:
+  ```bash
+  sqlite3 engine/ghost_memory.db "SELECT name FROM sqlite_master WHERE type='table';"
+  ```
+
+  Expected tables: `opportunity_queue`, `execution_queue`, `errors`, `vault_state`
+
+  ### 5. Python Dependencies
+  Check package versions match requirements:
+  ```bash
+  cd engine && pip list | grep -E "(aiohttp|rich|supabase|ddgs|google-genai)"
+  ```
+
+  ### 6. Console Encoding (Windows)
+  Check UTF-8 configuration for Rich emojis:
+  ```python
+  import sys
+  print(sys.stdout.encoding)  # Should be utf-8 on Windows
+  ```
+
+  ### 7. Agent Signatures
+  Verify all agents accept `error_manager` parameter:
+  ```bash
+  grep -n "def __init__.*error_manager" engine/agents/*/agent.py
+  ```
+
+  All agents should have: `def __init__(self, ..., error_manager=None)`
+
+  ### 8. Disk Space
+  Check sufficient space for database growth:
+  ```bash
+  df -h .  # Should have >100MB available
+  ```
+
+  ## Common Issues and Fixes
+
+  | Issue | Symptom | Fix |
+  |-------|---------|-----|
+  | Wrong database path | `unable to open database file` | Check `VAULT_DB_PATH` or run from `engine/` directory |
+  | Windows encoding error | `UnicodeEncodeError: 'charmap' codec` | Apply UTF-8 fix in `core/display.py` |
+  | Missing error_manager | `unexpected keyword argument 'error_manager'` | Add `error_manager=None` to agent `__init__` |
+  | Wrong Kalshi URL | `Cannot connect to host` | Verify demo URL: `https://demo-api.kalshi.co/trade-api/v2` |
+  | AI 404 errors | `Primary AI failed (404 NOT_FOUND)` | Switch to OpenRouter fallback |
+  | Auth password too short | `AUTH_PASSWORD must be at least 8 characters` | Validation now allows 1+ characters |
+
+  ## Quick Fix Commands
+
+  ```bash
+  # Apply Windows UTF-8 fix
+  if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "win32" ]]; then
+    echo "Applying Windows UTF-8 fix..."
+    # Check if display.py has the fix (lines 40-50)
+    grep -A5 "sys.stdout.reconfigure" engine/core/display.py || echo "Fix needed!"
+  fi
+
+  # Verify Kalshi API URLs
+  grep -n "demo-api.kalshi.co" engine/core/network.py
+  grep -n "api.kalshi.co" engine/core/network.py
+
+  # Check agent signatures
+  grep -A2 "class.*Agent.*BaseAgent" engine/agents/*/agent.py | grep -A2 "def __init__"
+  ```
+
+  ## Output Format
+
+  Provide a structured report with:
+  - ✅ PASS for checks that pass
+  - ❌ FAIL for checks that fail
+  - ⚠️ WARN for non-critical issues
+  - 🔧 FIX suggestion for each failure
+  - 📋 Summary at the end

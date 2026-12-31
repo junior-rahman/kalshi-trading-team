@@ -24,6 +24,11 @@ class GatewayAgent(BaseAgent):
         await self.bus.subscribe("SYSTEM_LOG", self.handle_system_log)
         await self.bus.subscribe("SIM_RESULT", self.handle_sim)
         await self.bus.subscribe("SYSTEM_HEALTH", self.handle_health)
+        
+        # New Tier 3 Event Subscriptions
+        await self.bus.subscribe("OPPORTUNITY_FOUND", self.handle_opportunity)
+        await self.bus.subscribe("EXECUTION_SIGNAL", self.handle_signal)
+        await self.bus.subscribe("TRADE_RESULT", self.handle_trade)
 
     # Agent to Phase mapping (mirrors shared/constants.ts)
     AGENT_TO_PHASE = {
@@ -97,6 +102,21 @@ class GatewayAgent(BaseAgent):
 
     async def handle_health(self, message):
         await self.emit("HEALTH", message.payload)
+
+    async def handle_opportunity(self, message):
+        """Map OPPORTUNITY_FOUND -> MARKET (Phase 1)"""
+        # Frontend expects 'state' or raw data.
+        # We pass the Opportunity model dict
+        await self.emit("MARKET", message.payload)
+
+    async def handle_signal(self, message):
+        """Map EXECUTION_SIGNAL -> INTERCEPT (Phase 2)"""
+        # Frontend 'INTERCEPT' expects signal details
+        await self.emit("INTERCEPT", message.payload)
+
+    async def handle_trade(self, message):
+        """Map TRADE_RESULT -> TRADE (Phase 3)"""
+        await self.emit("TRADE", message.payload)
 
     async def emit(self, msg_type: str, data: Any):
         """Helper to print JSON to stdout and publish to bus for SSE streaming."""

@@ -31,5 +31,35 @@ A good snapshot saves **time and tokens**. Before you hand off, answer:
 ### [2026-01-25] by docs(evolution)
 **Snapshot**: Documentation is now 100% centralized in ai-env/. Symlink sovereignty is established, token-efficient soul compaction is active, and the Sentient HUD is synchronized with Project Soul intuition. The ecosystem is fully self-sustaining.
 
-### [2026-01-27] by Warp Agent
-**Snapshot**: Integrated Warp into the multi-agent ecosystem. Fixed critical Windows compatibility issues (signal handlers, emoji encoding). Created comprehensive Warp configuration (`WARP.md` and `ai-env/warp/workflows.md`) following established patterns. System now fully operational on Windows with all 4 mega-agents running successfully. Branch `warp` contains platform compatibility fixes ready for merge.
+### [2026-01-25] by chore(git)
+**Snapshot**: Established Git Maintenance best practices. 'main' is now the Gold Master branch (Production-Ready). 'opencode' remains the primary Agent Workspace for active forge work. Implemented automated GC, pruning, and branch hierarchy enforcement.
+
+### [2026-01-29] by feat(evolution)
+**Snapshot**: Fixed handoff.sh with evolution integration, created git_enforcer.py, added 'never use mock data' rule to AGENTS.md
+
+### [2026-01-29] by feat(evolution)
+**Snapshot**: Fixed handoff.sh with evolution integration, created git_enforcer.py, added 'never use mock data' rule to AGENTS.md
+
+### [2026-01-29] by feat(evolution)
+**Snapshot**: Fixed handoff.sh with evolution integration, created git_enforcer.py, added 'never use mock data' rule to AGENTS.md
+
+### [2026-01-29] by feat(evolution)
+**Snapshot**: Fixed handoff.sh with evolution integration, created git_enforcer.py, added 'never use mock data' rule to AGENTS.md
+
+### [2026-01-29] by feat(evolution)
+**Snapshot**: Fixed handoff.sh with evolution integration, created git_enforcer.py, added 'never use mock data' rule to AGENTS.md
+
+### [2026-01-29] by feat(evolution)
+**Snapshot**: Fixed handoff.sh with evolution integration, created git_enforcer.py, added 'never use mock data' rule to AGENTS.md
+
+### [2026-01-29] by chore(agent-workflow)
+**Snapshot**: Agent workflow visualization improvements, added specialized reviewer agents for security and trading logic validation
+
+### [2026-01-29] by chore
+**Snapshot**: Engine configuration cleanup, brain agent updates, test improvements
+
+### [2026-01-30] by feat(architecture)
+**Snapshot**: Established **Strict Decoupling** between all Mega-Agents via Synapse persistent queues. Direct agent-to-agent data flow is now forbidden. Implemented the **Persistent Synapse Error Box**—a global health monitor that forces an engine-wide halt if unhandled exceptions are persisted, ensuring total safety and self-explanatory debugging.
+
+### [2026-02-05] by feat(engine)
+**Snapshot**: Auto:  44 files changed, 763 insertions(+), 2523 deletions(-)

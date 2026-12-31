@@ -95,7 +95,7 @@ const LogLine: React.FC<{ log: LogEntry }> = ({ log }) => {
       </span>
       <span className="break-words flex-1 group-hover:text-gray-200">
         {log.message.replace(/^Agent \d+: /, '')}
-        {log.count > 1 && <span className="text-gray-500"> ({log.count}x)</span>}
+        {(log as any).count > 1 && <span className="text-gray-500"> ({(log as any).count}x)</span>}
       </span>
     </div>
   );
@@ -166,7 +166,7 @@ const PhaseAccordionItem: React.FC<{
   isComplete: boolean;
   onToggle: () => void;
   expanded: boolean;
-}> = ({ phaseId, events, isActive, _isPending, isComplete, onToggle, expanded }) => {
+}> = ({ phaseId, events, isActive, isPending: _isPending, isComplete, onToggle, expanded }) => {
   const config = getPhaseConfig(phaseId);
 
   // Status visual logic

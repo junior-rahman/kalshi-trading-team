@@ -1,0 +1,93 @@
+name: verify-api-config
+description: Verify API URLs and configuration against official Kalshi documentation
+
+allowed_abilities:
+  - Run shell commands
+  - Search code
+  - Web search
+
+prompt: |
+  Verify and fix API configuration by comparing against official Kalshi documentation.
+
+  ## Usage
+
+  ```bash
+  /verify-api-config           # Verify all API configuration
+  /verify-api-config --kalshi  # Verify Kalshi API URLs only
+  /verify-api-config --fix     # Auto-fix common issues
+  ```
+
+  ## Official Kalshi API URLs
+
+  Reference: https://docs.kalshi.com/welcome
+
+  - **Demo API**: `https://demo-api.kalshi.co/trade-api/v2`
+  - **Production API**: `https://api.kalshi.co/trade-api/v2`
+
+  ## Verification Steps
+
+  ### 1. Check current configuration
+  ```bash
+  # From engine/ directory
+  grep -n "base_url\|demo-api\|api.kalshi" core/network.py
+  cat .env | grep -E "KALSHI_|SUPABASE_URL|FRONTEND_ORIGIN"
+  ```
+
+  ### 2. Verify Kalshi URLs in network.py
+  Expected code pattern:
+  ```python
+  is_production = os.getenv("IS_PRODUCTION", "false").lower() == "true"
+  if is_production:
+      self.base_url = "https://api.kalshi.co/trade-api/v2"
+  else:
+      self.base_url = "https://demo-api.kalshi.co/trade-api/v2"
+  ```
+
+  ### 3. Check .env.example documentation
+  The `.env.example` file should have:
+  ```bash
+  # Demo API: https://demo-api.kalshi.co/trade-api/v2
+  # Production API: https://api.kalshi.co/trade-api/v2
+  ```
+
+  ### 4. Test connectivity
+  ```bash
+  # Demo API health check
+  curl -I https://demo-api.kalshi.co/trade-api/v2
+
+  # Production API health check
+  curl -I https://api.kalshi.co/trade-api/v2
+  ```
+
+  ## Common Issues and Fixes
+
+  | Issue | Wrong URL | Correct URL |
+  |-------|-----------|-------------|
+  | Demo API typo | `demo.trade.kalshi.com` | `demo-api.kalshi.co` |
+  | Demo API typo | `demo.kalshi.com` | `demo-api.kalshi.co` |
+  | Missing /v2 | `.../trade-api` | `.../trade-api/v2` |
+  | Wrong protocol | `http://` | `https://` |
+
+  ## Supabase URL Format
+  Should be: `https://your-project.supabase.co`
+
+  ## Frontend Origin Format
+  Should be: `http://localhost:3000` (dev) or deployed URL
+
+  ## Auto-Fix Commands
+
+  ```bash
+  # Fix demo API URL in network.py
+  sed -i 's|https://demo.trade.kalshi.com/trade-api/v2|https://demo-api.kalshi.co/trade-api/v2|g' engine/core/network.py
+
+  # Fix production API URL
+  sed -i 's|https://api.kalshi.com/trade-api/v2|https://api.kalshi.co/trade-api/v2|g' engine/core/network.py
+  ```
+
+  ## Output Format
+
+  Provide a report with:
+  - ✅ PASS for correct URLs
+  - ❌ FAIL for incorrect URLs
+  - 📝 Current vs Expected values
+  - 🔧 Fix commands for any issues

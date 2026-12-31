@@ -1,0 +1,114 @@
+name: switch-ai-provider
+description: Remove/replace failing AI providers (Gemini) with fallback (OpenRouter)
+
+allowed_abilities:
+  - Search code
+  - Read files
+  - Edit files
+
+prompt: |
+  Switch from a failing AI provider (like Gemini with 404 errors) to a working fallback (OpenRouter).
+
+  ## Usage
+
+  ```bash
+  /switch-ai-provider              # Switch from Gemini to OpenRouter
+  /switch-ai-provider --undo       # Restore Gemini integration
+  ```
+
+  ## Files to Modify
+
+  ### 1. engine/agents/brain/debate.py (lines 134-144)
+
+  **Current (Gemini + OpenRouter fallback)**:
+  ```python
+  try:
+      response = await asyncio.get_event_loop().run_in_executor(
+          None, lambda: client.models.generate_content(model=gemini_model, contents=prompt)
+      )
+      text = response.text
+  except Exception as e:
+      await log_callback(f"[BRAIN] Primary AI failed... Attempting OpenRouter Fallback.", level="WARN")
+      text = await ai_client._call_openrouter(prompt) if ai_client else None
+  ```
+
+  **Changed to (OpenRouter only)**:
+  ```python
+  try:
+      await log_callback(f"[BRAIN] Using OpenRouter API...", level="INFO")
+      text = await ai_client._call_openrouter(prompt) if ai_client else None
+      if not text:
+          raise ValueError("OpenRouter unavailable - check API key")
+  except Exception as e:
+      await log_callback(f"[BRAIN] OpenRouter failed ({str(e)[:50]})", level="ERROR")
+      raise e
+  ```
+
+  ### 2. engine/agents/soul/evolution.py (lines 8-14)
+
+  **Current (tries multiple models)**:
+  ```python
+  async def generate_with_fallback(client, ai_client, prompt: str, log_callback) -> str | None:
+      """Try Gemini first, then OpenRouter."""
+      for model in models_to_try:
+          # ... Gemini logic ...
+      # Fallback to OpenRouter
+  ```
+
+  **Changed to (OpenRouter only)**:
+  ```python
+  async def generate_with_fallback(client, ai_client, prompt: str, log_callback) -> str | None:
+      """Use OpenRouter directly - Gemini skipped (always fails)."""
+      await log_callback("Using OpenRouter for evolution...", level="INFO")
+      result = await ai_client._call_openrouter(prompt) if ai_client else None
+      if not result:
+          await log_callback("OpenRouter unavailable - check API key", level="ERROR")
+      return result
+  ```
+
+  ### 3. engine/agents/brain/agent.py (line 80)
+
+  **Update status message**:
+  ```python
+  # OLD:
+  ai_status = f"AI Model: {self.gemini_model}" if self.client else "AI: UNAVAILABLE"
+
+  # NEW:
+  ai_status = "AI: OpenRouter (Gemini skipped)" if self.ai_client else "AI: UNAVAILABLE (No API key)"
+  ```
+
+  ## Search Pattern
+
+  Find all AI provider references:
+  ```bash
+  grep -rn "gemini\|Gemini\|GEMINI" engine/agents/ --include="*.py"
+  grep -rn "openrouter\|OpenRouter\|OPENROUTER" engine/agents/ --include="*.py"
+  ```
+
+  ## Environment Variables
+
+  Ensure OpenRouter API key is set:
+  ```bash
+  grep OPENROUTER_API_KEY engine/.env
+  ```
+
+  If not set, add to `.env`:
+  ```bash
+  OPENROUTER_API_KEY=your-openrouter-api-key
+  ```
+
+  ## Verification
+
+  After switching, verify:
+  1. No Gemini API calls remain in critical paths
+  2. OpenRouter is being called correctly
+  3. Status messages reflect the change
+  4. Engine starts without 404 errors
+
+  ## Undo / Restore Gemini
+
+  To restore Gemini integration (if 404 issues are fixed):
+  1. Revert `debate.py` to try Gemini first
+  2. Revert `evolution.py` to try multiple models
+  3. Update status messages in `agent.py`
+  4. Ensure `GEMINI_API_KEY` is set correctly

@@ -120,9 +120,8 @@ When completing work for another agent to continue:
 
 ## 🛡️ Safety & Alignment
 Refer to:
-- [CONSTITUTION.md](./ai-env/core-docs/CONSTITUTION.md): Core safety rules
-- [CROSS_AGENT_PROTOCOL.md](./CROSS_AGENT_PROTOCOL.md): Multi-agent coordination
-- [AGENTS.md](./AGENTS.md): Agent-specific guidelines
+- [AGENTS.md](./AGENTS.md): Agent rules and context
+- **Cross-Agent Protocol**: [CROSS_AGENT_PROTOCOL.md](./CROSS_AGENT_PROTOCOL.md)
 
 ## 📊 Monitoring & Diagnostics
 - **Live Dashboard**: http://localhost:3000 (Sentient HUD)
@@ -133,8 +132,7 @@ Refer to:
 ## 🎓 Learning Resources
 - **Project Blueprint**: [blueprint.md](./blueprint.md)
 - **README**: [README.md](./README.md)
-- **Synapse Schema**: [ai-env/schemas/synapse_schema.md](./ai-env/schemas/synapse_schema.md)
-- **AI Personas**: [ai-env/personas/](./ai-env/personas/)
+
 
 ---
 _Auto-loaded for Warp Agent via WARP.md_

@@ -12,20 +12,13 @@ fi
 
 echo "--- STARTING ATOMIC HANDOFF ---"
 
-# -1. Capture Mental Snapshot (Project Soul)
-read -p "Enter Mental Snapshot (AI Intuition/Identity update): " SNAPSHOT
-if [ -z "$SNAPSHOT" ]; then
-    echo "ERROR: Snapshot required for Project Soul. Stay Alive protocol mandate."
-    exit 1
-fi
-echo -e "\n### [$(date +%F)] by ${MSG%%:*}\n**Snapshot**: $SNAPSHOT" >> ai-env/soul/identity.md
+# -1. Capture Mental Snapshot (Project Soul) - DEPRECATED
+# read -p "Enter Mental Snapshot (AI Intuition/Identity update): " SNAPSHOT
+# [Identity log moved to walking skeleton or omitted for now]
 
-# 0. Verify Symlink Integrity (Stay Alive Protocol)
-echo "[0/4] Verifying Symlink Integrity..."
-if [ ! -L ".opencode/skills" ] || [ ! -L ".agent/workflows" ]; then
-    echo "ERROR: Symlinks broken. Run repair protocol."
-    exit 1
-fi
+# 0. Verify Symlink Integrity (Stay Alive Protocol) - SKIPPED (ai-env removed)
+# echo "[0/4] Verifying Symlink Integrity..."
+
 
 # 1. Sync Intelligence
 echo "[1/4] Syncing Skills and Workflows..."

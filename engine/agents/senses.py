@@ -16,14 +16,14 @@ from typing import Any
 
 from agents.base import BaseAgent
 from core.bus import EventBus
-from core.db import log_to_db
+
 
 # RapidAPI Configuration
 RAPIDAPI_KEY = os.environ.get("RAPID_API_KEY", "")
 RAPIDAPI_HOST = "odds.p.rapidapi.com"
 
 
-from core.synapse import MarketData, Opportunity, Synapse
+from core.synapse import MarketData, Opportunity
 
 try:
     from duckduckgo_search import DDGS
@@ -36,8 +36,8 @@ class SensesAgent(BaseAgent):
 
     MIN_LIQUIDITY = 0  # $0 minimum liquidity for Demo/Testing
 
-    def __init__(self, agent_id: int, bus: EventBus, kalshi_client=None, synapse: Synapse = None):
-        super().__init__("SENSES", agent_id, bus, synapse)
+    def __init__(self, agent_id: int, bus: EventBus, kalshi_client=None):
+        super().__init__("SENSES", agent_id, bus)
         self.kalshi_client = kalshi_client
         self.opportunity_queue: list[dict] = []
         self.is_scanning = False
@@ -100,16 +100,6 @@ class SensesAgent(BaseAgent):
             else:
                 await self.log("WARNING: No significant opportunities detected", level="WARN")
 
-            # 3. Signal Brain if opportunities exist
-            if self.opportunity_queue:
-                await self.bus.publish(
-                    "OPPORTUNITIES_READY",
-                    {
-                        "count": len(self.opportunity_queue),
-                        "top": self.opportunity_queue[0] if self.opportunity_queue else None,
-                    },
-                    self.name,
-                )
 
         except Exception as e:
             await self.log(f"Surveillance error: {str(e)[:100]}", level="ERROR")
@@ -181,84 +171,43 @@ class SensesAgent(BaseAgent):
 
     async def queue_opportunity(self, opportunity: dict):
         """Add opportunity to queue and Supabase"""
-        # Synapse Integration
-        if self.synapse:
-            try:
-                # Basic Mapping
-                m_data = opportunity.get("market_data", {})
-                def g(k, d=None): return m_data.get(k, d)
-                
-                market_payload = MarketData(
-                    ticker=opportunity["ticker"],
-                    title=g("title", "Unknown"),
-                    subtitle=g("subtitle", ""),
-                    yes_price=int(opportunity.get("kalshi_price", 0) * 100),
-                    no_price=g("no_price", 0),
-                    volume=int(g("volume", 0)),
-                    expiration=g("expiration_time", str(datetime.now())),
-                    raw_response=m_data
-                )
-                
-                opp_model = Opportunity(
-                    ticker=opportunity["ticker"],
-                    market_data=market_payload,
-                    source="SENSES",
-                    # timestamp default
-                )
-                
-                await self.synapse.opportunities.push(opp_model)
-                await self.log(f"Synapse Push: {opportunity['ticker']}")
+        # EventBus Integration (Fire and Forget)
+        try:
+            # Basic Mapping
+            m_data = opportunity.get("market_data", {})
+            def g(k, d=None): return m_data.get(k, d)
+            
+            market_payload = MarketData(
+                ticker=opportunity["ticker"],
+                title=g("title", "Unknown"),
+                subtitle=g("subtitle", ""),
+                yes_price=int(opportunity.get("kalshi_price", 0) * 100),
+                no_price=g("no_price", 0),
+                volume=int(g("volume", 0)),
+                expiration=g("expiration_time", str(datetime.now())),
+                raw_response=m_data
+            )
+            
+            opp_model = Opportunity(
+                ticker=opportunity["ticker"],
+                market_data=market_payload,
+                source="SENSES",
+                # timestamp default
+            )
+            
+            # Publish Event for Brain (and Synapse Recorder)
+            await self.bus.publish("OPPORTUNITY_FOUND", opp_model.model_dump(), self.name)
+            await self.log(f"Published Opportunity: {opportunity['ticker']}")
 
-            except Exception as e:
-                await self.log(f"Synapse Push Failed: {e}", level="ERROR")
+        except Exception as e:
+            await self.log(f"Event Publish Failed: {e}", level="ERROR")
 
 
-        # Legacy Flow (Keep for Brain compatibility until Phase 3)
-        signal_package = {
-            "market_id": opportunity["ticker"],
-            "source": opportunity.get("source", "Kalshi"),
-            "gap_delta": 0,  
-            "pinnacle_odds": 0,
-            "kalshi_price": opportunity["kalshi_price"],
-            "status": "QUEUED",
-            "market_data": opportunity.get("market_data", {})
-        }
-        self.opportunity_queue.append(opportunity) 
-        await log_to_db("opportunity_queue", signal_package)
-        await self.log(
-            f"Queued: {signal_package['market_id']} | Vol: {opportunity['volume']}"
-        )
 
     def pop_opportunity(self) -> dict | None:
         """Get next opportunity for Brain"""
         return self.opportunity_queue.pop(0) if self.opportunity_queue else None
 
-    async def run_scout(self, opp_queue: asyncio.Queue):
-        """Continuous scanning and queueing opportunities (called by Engine)."""
-        while True:
-            try:
-                if self.is_scanning:
-                     # Reuse surveillance loop logic
-                    markets = await self.fetch_kalshi_markets()
-                    if markets:
-                        opportunities = await self.select_top_opportunities(markets)
-                        for opp in opportunities:
-                            # We push to internal queue for Brain (who calls pop_opportunity)
-                             await self.queue_opportunity(opp)
-                             
-                             # We also put to the Engine's async queue if it's used elsewhere?
-                             # Engine passes opp_queue but Brain doesn't use it in `run_brain`.
-                             # Brain calls `self.senses.pop_opportunity()`.
-                             # So opp_queue is largely redundant in this architecture, but I'll write to it just in case.
-                             await opp_queue.put(opp)
-                    
-                    if not markets:
-                         await self.log("No markets found.", level="WARN")
-
-            except Exception as e:
-                await self.log(f"Surveillance error: {str(e)[:100]}", level="ERROR")
-
-            await asyncio.sleep(10)  # Scan every 10 seconds
 
     async def on_tick(self, payload: dict[str, Any]):
         pass

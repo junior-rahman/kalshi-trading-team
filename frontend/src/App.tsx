@@ -18,19 +18,14 @@ import { Card } from '@/components/ui/card';
 
 interface QueueItem {
   id: string;
-  data: unknown;
+  content: string;
+  source?: string;
+  data?: unknown;
 }
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isPaperTrading, setIsPaperTrading] = useState(true);
-
-  // Queue states for Logistics Center
-  const [opportunityQueue] = useState<QueueItem[]>([]);
-  const [executionQueue] = useState<QueueItem[]>([]);
-  const [scoutStatus] = useState('active');
-  const [brainStatus] = useState('idle');
-  const [sniperStatus] = useState('ready');
 
   const addLogToOrchestrator = (msg: string, _id: number, _level: string) => {
     // This will be handled by the backend broadcast,
@@ -50,6 +45,35 @@ const App: React.FC = () => {
   } = useAuth(addLogToOrchestrator, isPaperTrading);
 
   const orchestratorProps = useOrchestrator(isLoggedIn, isPaperTrading);
+
+  // Derived Queue states for Logistics Center
+  const latestEvents = orchestratorProps.timelineEvents.filter(
+    (e) => e.cycleId === orchestratorProps.cycleCount
+  );
+
+  const opportunityQueue: QueueItem[] = latestEvents
+    .filter((e) => e.type === 'MARKET')
+    .map((e) => ({
+      id: e.id,
+      content: `${e.data.ticker}`,
+      source: e.data.source || 'SENSES',
+      data: e.data,
+    }));
+
+  const executionQueue: QueueItem[] = latestEvents
+    .filter((e) => e.type === 'INTERCEPT') // Signals
+    .map((e) => ({
+      id: e.id,
+      content: `${e.data.target_opportunity?.ticker || 'Unknown'} (${(e.data.confidence * 100).toFixed(0)}%)`,
+      source: 'BRAIN',
+      data: e.data,
+    }));
+
+  // Status Logic
+  const currentPhase = orchestratorProps.currentPhaseId;
+  const scoutStatus = currentPhase === 1 ? 'active' : 'idle';
+  const brainStatus = currentPhase === 2 ? 'processing' : 'idle';
+  const sniperStatus = currentPhase === 3 ? 'ready' : 'waiting';
 
   const [viewedAgentId, setViewedAgentId] = useState<number | null>(null);
 
@@ -248,7 +272,7 @@ const App: React.FC = () => {
 
             {activeTab === 'analysis' && (
               <div className="animate-scale-in">
-                <MarketAnalysis market={orchestratorProps.targetMarket} />
+                <MarketAnalysis />
               </div>
             )}
 

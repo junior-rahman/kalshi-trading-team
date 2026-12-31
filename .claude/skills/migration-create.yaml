@@ -1,0 +1,79 @@
+name: migration-create
+description: Scaffold Supabase migrations with timestamp and rollback safety
+
+codebase_instructions: |
+  ## Migration Structure
+
+  Migrations are stored in `engine/migrations/` directory.
+
+  ### Existing Migration
+  - `001_create_opportunity_queue.sql` - Creates opportunity_queue and execution_queue tables
+
+  ### Naming Convention
+  - Format: `{NNN}_{description}.sql`
+  - Example: `002_add_position_tracking.sql`
+
+  ### Migration Template
+  ```sql
+  -- Migration: {description}
+  -- For: Sentient Alpha - Ghost Engine
+  -- Date: {YYYY-MM-DD}
+
+  -- ============================================
+  -- UP MIGRATION
+  -- ============================================
+
+  -- Create new table/column/index
+  CREATE TABLE IF NOT EXISTS public.table_name (
+      id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+      -- columns...
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+  );
+
+  -- Add indexes
+  CREATE INDEX IF NOT EXISTS idx_table_column ON public.table_name(column);
+
+  -- ============================================
+  -- DOWN MIGRATION (Rollback)
+  -- ============================================
+
+  -- DROP INDEX IF EXISTS idx_table_column;
+  -- DROP TABLE IF EXISTS public.table_name;
+  ```
+
+  ## Best Practices
+
+  1. **Always include rollback**: Every migration must have commented rollback
+  2. **Use IF EXISTS/IF NOT EXISTS**: Prevents errors on re-runs
+  3. **Enable RLS**: For user-facing tables, enable Row Level Security
+  4. **Add indexes**: For columns used in WHERE clauses
+  5. **Add comments**: Document table/column purposes
+  6. **Use transactions**: Wrap in BEGIN/COMMIT when possible
+
+  ## Usage
+
+  ```bash
+  # Create migration with description
+  /migration-create add_position_tracking
+
+  # Create migration for table creation
+  /migration-create create_trade_history_table
+
+  # Create migration with custom author
+  /migration-create add_user_preferences --author "developer"
+  ```
+
+type: docker
+dockerfile: |
+  FROM python:3.12-slim
+  WORKDIR /app
+  COPY scripts/migration_create.py .
+  ENTRYPOINT ["python", "migration_create.py"]
+
+args:
+  - name: description
+    description: Migration description (snake_case)
+    required: true
+  - name: author
+    description: Author name for migration header
+    required: false

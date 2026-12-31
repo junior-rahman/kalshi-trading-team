@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { TimelineEvent, VaultState, SimulationState, SystemHealthData } from '../../shared/types';
+import { TimelineEvent, VaultState, SimulationState, SystemHealthData } from '@shared/types';
 
 interface User {
   id: string;

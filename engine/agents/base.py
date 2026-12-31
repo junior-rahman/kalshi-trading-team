@@ -5,15 +5,14 @@ from datetime import datetime
 from typing import Any
 
 from core.bus import EventBus
-from core.synapse import Synapse
+
 
 
 class BaseAgent(ABC):
-    def __init__(self, name: str, agent_id: int, bus: EventBus, synapse: Synapse = None):
+    def __init__(self, name: str, agent_id: int, bus: EventBus):
         self.name = name
         self.agent_id = agent_id
         self.bus = bus
-        self.synapse = synapse
 
     async def start(self):
         """Standard entry point. Override if custom logic needed before TICK."""

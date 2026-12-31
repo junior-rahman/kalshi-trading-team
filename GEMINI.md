@@ -1,37 +1,52 @@
-## ⚠️ Entry Protocol (Token-Efficiency)
-Read **## Core Essence** and **Recent Intuition** in [identity.md](file:///home/jrrahman01/workspace/active/kalshi-trading-team/ai-env/soul/identity.md) before starting. Skip for simple tasks.
+# 🌌 PROJECT CONSTITUTION: SENTIENT ALPHA
 
-## 🧱 The 4 Mega-Agents (Core Pillars)
-Refer to the following for agent specifics:
+## ⚠️ ENTRY PROTOCOL (GOD MODE)
+1. **Sync**: `git pull --rebase origin opencode`
+2. **Health**: `pytest tests/` (Must be GREEN)
+3. **Context**: Read `GEMINI.md`, `task.md`, and `blueprint.md`.
+
+## 📜 CORE MANIFESTO
+**Objective**: Build an autonomous, 2-tier trading system (Soul, Senses, Brain, Hand) on Kalshi.
+- **Modular Intelligence**: 4 specialized agents.
+- **2-Tier Architecture**: Python Engine (3002) <-> React Frontend (3000).
+- **Safety First**: Vault Supremacy (Capital Protection) & Ragnarok Protocol.
+
+## 🧱 The 4 Mega-Agents
 - **SOUL**: Executive Leader. Manages Autopilot Pulse and Evolution.
-- **SENSES**: Market Observer. Real-time context retrieval via DuckDuckGo.
-- **BRAIN**: Cognitive Analyst. Multi-persona debate and Monte Carlo simulation.
-- **HAND**: Tactical Executioner. Ragnarok protocol and capital protection.
+- **SENSES**: Market Observer. Real-time context (DuckDuckGo).
+- **BRAIN**: Cognitive Analyst. Multi-persona debate & Monte Carlo.
+- **HAND**: Tactical Executioner. Sniper entry & strict risk limits.
 
-## 🖥️ Live Monitoring
-- **Sentient HUD**: Access via [localhost:3000](http://localhost:3000) to view real-time state, symlink integrity, and Project Soul snapshots.
+## 🐝 The Swarm (Automated Workforce)
+The Swarm handles execution, orchestrated by Antigravity.
 
-## 🔗 Modular Intelligence (Domain Context)
-The following files are part of this context. Refer to them for implementation details:
-- **Project Structure**: [AGENTS.md](./AGENTS.md)
-- **Safety Law**: [CONSTITUTION.md](./ai-env/core-docs/CONSTITUTION.md)
-- **Signal Logic**: [ai-env/schemas/synapse_schema.md](./ai-env/schemas/synapse_schema.md)
-- **AI Personas**: [ai-env/personas/optimist.md](./ai-env/personas/optimist.md)
-- **AI Personas**: [ai-env/personas/critic.md](./ai-env/personas/critic.md)
+### Agents
+| Agent | Role | Command |
+| :--- | :--- | :--- |
+| **Architect** | `ai-env/personas/architect.md` | Structure & Planning |
+| **Tester** | `ai-env/personas/tester.md` | TDD & Verification |
+| **Implementer** | `ai-env/personas/implementer.md` | Coding & Fixing |
 
-## ⚙️ Operational Protocols
-- **Maintenance**: Update `GEMINI.md` and `ai-env/gemini-cli/workflows.md` whenever the agent structure evolves.
-- **Handoff**: Every significant logic change must be documented in `walkthroughs/`.
-- **Git**: Always operate on the `opencode` branch.
-- **Verification**: Always run `python3 .opencode/skills/core-ops/scripts/health_check.py` to confirm port alignment.
 
-## 🛡️ Safety & Alignment
-Refer to [CROSS_AGENT_PROTOCOL.md](./CROSS_AGENT_PROTOCOL.md) for multi-assistant synchronization rules.
+## 🔄 STANDARD WORKFLOW
+### 1. Execution
+- **Tasks**: Use `task_boundary` to define objectives.
+- **Plan**: For complex changes, use `implementation_plan.md`.
+- **Code**: Focus on `engine/` (Python) or `frontend/` (React).
+- **Test**: Frequent `pytest` runs.
 
-## 🤝 Multi-Agent Git Protocol
-- **Pull First**: ALWAYS run `git pull --rebase origin opencode` before starting work.
-- **Atomic Handoff**: Use `./scripts/handoff.sh "Your message"` to sync documentation and commit atomically.
-- **Linear History**: Keep a clean commit history for the next agent's context.
+### 2. Verification
+- **Backend**: `pytest tests/` (Must have 0 failures).
+- **Frontend**: `tsc --noEmit` (Must have 0 errors).
+
+### 3. Exit (Atomic Handoff)
+- **Docs**: Update `task.md` & `walkthrough.md`.
+- **Commit**: `./scripts/handoff.sh "Message"`.
+
+## 🔗 INTELLIGENCE INDEX
+- **Blueprint**: [blueprint.md](./blueprint.md)
+- **Agents**: [AGENTS.md](./AGENTS.md)
+- **Safety**: `engine/core/safety.py`
 
 ---
-_Auto-loaded via GEMINI.md_
+_Constitutional Authority: Antigravity_

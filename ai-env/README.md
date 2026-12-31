@@ -10,18 +10,14 @@ This folder centralizes the configuration logic for various AI assistants to ens
 
 ### 2. [Claude Code](file:///home/jrrahman01/workspace/active/kalshi-trading-team/CLAUDE.md)
 - **Standard**: Context is automatically loaded via `CLAUDE.md` in the root.
+- **Skills**: Native skills in `.claude/skills/` for common operations (health-check, inspect-signals, run-app, sync-docs, git-handoff).
 - **Workflow**: For custom Claude workflows, see `ai-env/claudecode/workflows.md`.
 
 ### 3. [Antigravity / Gemini](file:///home/jrrahman01/workspace/active/kalshi-trading-team/.gemini/gemini.md)
 - **Standard**: Context is unified between `GEMINI.md` and `.gemini/gemini.md`.
 - **Mirror**: The Project Constitution is mirrored across both for safety.
 
-### 4. [Warp](file:///home/jrrahman01/workspace/active/kalshi-trading-team/WARP.md)
-- **Standard**: Agentic Development Environment with terminal, code editing, and debugging.
-- **Workflow**: Context loaded via `WARP.md` in root, workflows in `ai-env/warp/workflows.md`.
-- **Strengths**: Platform compatibility fixes, dependency management, git operations, iterative problem-solving.
-
-### 5. [Central Knowledge](file:///home/jrrahman01/workspace/active/kalshi-trading-team/ai-env/README.md)
+### 4. [Central Knowledge](file:///home/jrrahman01/workspace/active/kalshi-trading-team/ai-env/README.md)
 - **Skills**: [Universal Tools](./skills/) (Linked via `.opencode/skills`)
 - **Workflows**: [Operational Runbooks](./workflows/) (Linked via `.agent/workflows`)
 - **Core Docs**: [Constitution & Guides](./core-docs/) (Linked in root)
@@ -32,7 +28,8 @@ This folder centralizes the configuration logic for various AI assistants to ens
 ## 🛠️ Cross-Agent Technical Strategy
 - **Central Persistence**: Every assistant must verify handoffs via `Synapse`.
 - **Symlink Sovereignty**: Never delete `.opencode/skills` or `.agent/workflows`. They are symlinks to `ai-env/`.
-- **Project Soul**: High-level intuition lives in `ai-env/soul/identity.md`. 
+- **Project Soul**: High-level intuition lives in `ai-env/soul/identity.md`.
+- **Claude Skills**: Located in `.claude/skills/` (not symlinks, native to Claude Code). 
 
 ## 🧠 Memory & Token Management
 - **Token Hygiene**: We use **Soul Compaction**. If `identity.md` gets long, run `python3 ai-env/skills/sys-maintenance/scripts/compact_soul.py`.

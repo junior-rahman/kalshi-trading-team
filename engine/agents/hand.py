@@ -16,7 +16,6 @@ from typing import Any
 import aiohttp
 from agents.base import BaseAgent
 from core.bus import EventBus
-from core.synapse import Synapse
 from core.vault import RecursiveVault
 
 
@@ -34,9 +33,8 @@ class HandAgent(BaseAgent):
         vault: RecursiveVault,
         brain_agent=None,
         kalshi_client=None,
-        synapse: Synapse = None,
     ):
-        super().__init__("HAND", agent_id, bus, synapse)
+        super().__init__("HAND", agent_id, bus)
         self.vault = vault
         self.brain = brain_agent
         self.kalshi_client = kalshi_client
@@ -44,32 +42,35 @@ class HandAgent(BaseAgent):
 
     async def setup(self):
         await self.log("Hand online. Precision strike capability ready.")
-        await self.bus.subscribe("EXECUTION_READY", self.on_execution_ready)
+        await self.bus.subscribe("EXECUTION_SIGNAL", self.on_execution_signal)
 
-    async def on_execution_ready(self, message):
-        """Execute approved trade from Brain > Synapse (Primary) or Brain Ref (Legacy)"""
+    async def on_execution_signal(self, message):
+        """Execute approved trade from Brain > EventBus"""
         await self.log("Execution signal received. Initiating strike sequence...")
 
         target = None
         
-        # 1. Synapse Flow (Decoupled)
-        if self.synapse:
-            try:
-                signal_model = await self.synapse.executions.pop()
-                if signal_model:
-                    await self.log(f"✋ Synapse Signal: {signal_model.target_opportunity.ticker}")
-                    
-                    # Map to Legacy Target Format for downstream methods
-                    target = {
-                        "ticker": signal_model.target_opportunity.ticker,
-                        "confidence": signal_model.confidence,
-                        "ev": signal_model.monte_carlo_ev,
-                        "reasoning": signal_model.reasoning,
-                        "suggested_size": signal_model.suggested_count,
-                        "market_data": signal_model.target_opportunity.market_data.raw_response
-                    }
-            except Exception as e:
-                await self.log(f"Synapse Pop (Execution) Error: {e}", level="ERROR")
+        # 1. EventBus Flow (Decoupled)
+        try:
+            signal_dict = message.payload
+            
+            # Basic validation
+            if "target_opportunity" in signal_dict:
+                opp = signal_dict["target_opportunity"]
+                
+                await self.log(f"✋ Hand Signal: {opp.get('ticker')}")
+                
+                # Map to Target Format for downstream methods
+                target = {
+                    "ticker": opp.get("ticker"),
+                    "confidence": signal_dict.get("confidence", 0),
+                    "ev": signal_dict.get("monte_carlo_ev", 0),
+                    "reasoning": signal_dict.get("reasoning", ""),
+                    "suggested_size": signal_dict.get("suggested_count", 0),
+                    "market_data": opp.get("market_data", {}).get("raw_response", {})
+                }
+        except Exception as e:
+            await self.log(f"Signal Parse Error: {e}", level="ERROR")
 
         # 2. Legacy Fallback (Direct Reference)
         if not target and self.brain:

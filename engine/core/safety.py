@@ -8,13 +8,18 @@ from colorama import Fore, Style
 from core.network import kalshi_client
 
 
-async def execute_ragnarok() -> dict[str, Any]:
+async def execute_ragnarok(client=None, vault=None) -> dict[str, Any]:
     """
     RAGNAROK PROTOCOL: Emergency liquidation of all open orders.
     1. Fetch all open orders.
     2. Cancel each one asynchronously.
     3. Return usage report.
+    
+    Args:
+        client: Optional KalshiClient instance. Defaults to global kalshi_client.
+        vault: Optional Vault instance (reserved for future use).
     """
+    _client = client or kalshi_client
     print(f"{Fore.RED}[SAFETY] ⚠️ INITIATING RAGNAROK PROTOCOL...{Style.RESET_ALL}")
     
     # 1. Fetch Open Orders
@@ -22,7 +27,7 @@ async def execute_ragnarok() -> dict[str, Any]:
     path = "/portfolio/orders"
     params = {"status": "active"}
     
-    response = await kalshi_client.request("GET", path, params=params)
+    response = await _client.request("GET", path, params=params)
     
     if not response or "orders" not in response:
         print(f"{Fore.YELLOW}[SAFETY] No active orders found or API failed.{Style.RESET_ALL}")
@@ -42,7 +47,7 @@ async def execute_ragnarok() -> dict[str, Any]:
     async def cancel_order(order_id: str):
         # DELETE /portfolio/orders/{order_id}
         c_path = f"/portfolio/orders/{order_id}"
-        c_res = await kalshi_client.request("DELETE", c_path)
+        c_res = await _client.request("DELETE", c_path)
         if c_res:
             print(f"{Fore.GREEN}[SAFETY] Cancelled order {order_id}{Style.RESET_ALL}")
             return True

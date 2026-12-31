@@ -25,7 +25,7 @@ except ImportError:
     GEMINI_AVAILABLE = False
 
 
-from core.synapse import Synapse
+
 
 
 class SoulAgent(BaseAgent):
@@ -33,8 +33,8 @@ class SoulAgent(BaseAgent):
 
     HARD_FLOOR_CENTS = 25500  # $255 (15% of $300 principal = $255 floor)
 
-    def __init__(self, agent_id: int, bus: EventBus, vault: RecursiveVault, synapse: Synapse = None):
-        super().__init__("SOUL", agent_id, bus, synapse)
+    def __init__(self, agent_id: int, bus: EventBus, vault: RecursiveVault):
+        super().__init__("SOUL", agent_id, bus)
         self.vault = vault
         self.trading_instructions = ""
         self.mistakes_log = []

@@ -10,13 +10,11 @@ The 4 Pillars of Profit:
 """
 
 import asyncio
-import json
 import os
 import signal
 import sys
 from datetime import datetime
 
-from aiohttp import web
 from colorama import Fore, Style, init
 from dotenv import load_dotenv
 
@@ -33,7 +31,7 @@ from agents.senses import SensesAgent
 from agents.soul import SoulAgent
 from core.bus import EventBus
 from core.network import kalshi_client
-from core.safety import execute_ragnarok
+from core.server import HttpServer
 from core.synapse import Synapse
 from core.vault import RecursiveVault
 
@@ -56,7 +54,9 @@ class GhostEngine:
         self.cycle_count: int = 0
         self.is_processing: bool = False
         self.manual_kill_switch: bool = False
-        self.sse_clients: list[asyncio.Queue] = []
+
+        # HTTP Server (initialized later)
+        self.http_server: HttpServer = None
 
         # Double-Entry Queues
         self.opp_queue: asyncio.Queue = asyncio.Queue()
@@ -69,37 +69,34 @@ class GhostEngine:
         print(f"{Fore.MAGENTA}   GHOST ENGINE v3.0 (4 MEGA-AGENTS)     {Style.RESET_ALL}")
         print(f"{Fore.MAGENTA}=========================================={Style.RESET_ALL}")
 
-        # Subscribe to System Logs (Managed by SSE broadcast)
-        # await self.bus.subscribe("SYSTEM_LOG", self.handle_log)
-
-        # Autopilot / Request Cycle Support
+        # Custom Event Handlers
         await self.bus.subscribe("REQUEST_CYCLE", self._handle_cycle_request)
+
+        # Initialize Synapse (Passive Listener)
+        await self.synapse.listen_to_bus(self.bus)
 
         # Initialize 4 Mega-Agents
         print(f"{Fore.CYAN}[GHOST] Initializing 4 Mega-Agent Pillars...{Style.RESET_ALL}")
 
         try:
             # 1. SOUL - Executive Director
-            self.soul = SoulAgent(1, self.bus, vault=self.vault, synapse=self.synapse)
+            self.soul = SoulAgent(1, self.bus, vault=self.vault)
             await self.soul.start()
             self.agents.append(self.soul)
 
             # 2. SENSES - Surveillance
-            # 2. SENSES - Surveillance
-            self.senses = SensesAgent(2, self.bus, kalshi_client=kalshi_client, synapse=self.synapse)
+            self.senses = SensesAgent(2, self.bus, kalshi_client=kalshi_client)
             await self.senses.start()
             self.agents.append(self.senses)
 
-            # 3. BRAIN - Intelligence (needs reference to Senses for opportunity queue)
-            # 3. BRAIN - Intelligence (needs reference to Senses for opportunity queue)
-            self.brain = BrainAgent(3, self.bus, senses_agent=self.senses, synapse=self.synapse)
+            # 3. BRAIN - Intelligence (needs reference to Senses for legacy fallback if any)
+            self.brain = BrainAgent(3, self.bus, senses_agent=self.senses)
             await self.brain.start()
             self.agents.append(self.brain)
 
             # 4. HAND - Execution (needs reference to Brain and Vault)
-            # 4. HAND - Execution (needs reference to Brain and Vault)
             self.hand = HandAgent(
-                4, self.bus, vault=self.vault, brain_agent=self.brain, kalshi_client=kalshi_client, synapse=self.synapse
+                4, self.bus, vault=self.vault, brain_agent=self.brain, kalshi_client=kalshi_client
             )
             await self.hand.start()
             self.agents.append(self.hand)
@@ -149,12 +146,6 @@ class GhostEngine:
                 f"{Fore.RED}[GHOST] HARD FLOOR BREACH ($255). EMERGENCY LOCKDOWN.{Style.RESET_ALL}"
             )
             return False
-
-        # Maintenance window
-        # now = datetime.now()
-        # if now.hour == 23 and now.minute >= 55:
-        #     print(f"{Fore.YELLOW}[GHOST] MAINTENANCE WINDOW. STANDING DOWN.{Style.RESET_ALL}")
-        #     return False
 
         return True
 
@@ -249,319 +240,28 @@ class GhostEngine:
     async def shutdown(self):
         print(f"\n{Fore.RED}[GHOST] SHUTDOWN PROTOCOL INITIATED.{Style.RESET_ALL}")
         self.running = False
+
+        # Stop HTTP server if running
+        if self.http_server:
+            await self.http_server.stop()
+
         await kalshi_client.close()
         print(f"{Fore.RED}[GHOST] ALL SYSTEMS OFFLINE.{Style.RESET_ALL}")
 
     async def start_http_server(self):
-        """HTTP server for triggering cycles and SSE streaming."""
-        app = web.Application()
-        
-        # CORS middleware
-        async def cors_middleware(app, handler):
-            async def middleware_handler(request):
-                if request.method == "OPTIONS":
-                    response = web.Response(status=200)
-                else:
-                    response = await handler(request)
-                response.headers["Access-Control-Allow-Origin"] = "*"
-                response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-                response.headers["Access-Control-Allow-Headers"] = "Content-Type"
-                return response
-            return middleware_handler
-        
-        app.middlewares.append(cors_middleware)
-
-        async def trigger_cycle(request):
-            data = await request.json()
-            is_paper = data.get("isPaperTrading", True)
-            asyncio.create_task(self.execute_single_cycle(is_paper))
-            return web.json_response(
-                {
-                    "status": "triggered",
-                    "cycleId": self.cycle_count + 1,
-                    "isProcessing": self.is_processing,
-                }
-            )
-
-        async def activate_kill_switch(request):
-            self.manual_kill_switch = True
-            await self.bus.publish(
-                "SYSTEM_LOG",
-                {
-                    "level": "ERROR",
-                    "message": "[GHOST] 💀 MANUAL KILL SWITCH ACTIVATED",
-                    "agent_id": 1,
-                    "timestamp": datetime.now().isoformat(),
-                },
-                "GHOST",
-            )
-            return web.json_response(
-                {"status": "killed", "message": "Manual Kill Switch Activated."}
-            )
-
-        async def deactivate_kill_switch(request):
-            self.manual_kill_switch = False
-            await self.bus.publish(
-                "SYSTEM_LOG",
-                {
-                    "level": "INFO",
-                    "message": "[GHOST] 🟢 MANUAL KILL SWITCH DEACTIVATED",
-                    "agent_id": 1,
-                    "timestamp": datetime.now().isoformat(),
-                },
-                "GHOST",
-            )
-            return web.json_response(
-                {"status": "active", "message": "Manual Kill Switch Deactivated."}
-            )
-
-        async def reset_system(request):
-            self.manual_kill_switch = False
-            self.is_processing = False
-            return web.json_response({"status": "reset"})
-
-        async def cancel_cycle(request):
-            """Gracefully cancel the current cycle without emergency procedures."""
-            if not self.is_processing:
-                return web.json_response({"status": "no_cycle", "message": "No cycle in progress."})
-            
-            self.is_processing = False
-            await self.bus.publish(
-                "SYSTEM_LOG",
-                {
-                    "level": "WARN",
-                    "message": "[GHOST] Cycle cancelled by user request.",
-                    "agent_id": 1,
-                    "timestamp": datetime.now().isoformat(),
-                },
-                "GHOST",
-            )
-            return web.json_response({"status": "cancelled", "message": "Cycle cancelled gracefully."})
-
-        async def health_check(request):
-            return web.json_response(
-                {
-                    "status": "healthy",
-                    "agents": 4,
-                    "cycle": self.cycle_count,
-                    "balance": self.vault.current_balance / 100,
-                }
-            )
-
-        async def start_autopilot(request):
-            """Enable autonomous cycle looping."""
-            data = await request.json()
-            is_paper = data.get("isPaperTrading", True)
-            await self.bus.publish("SYSTEM_CONTROL", {"action": "START_AUTOPILOT", "isPaperTrading": is_paper}, "HTTP")
-            return web.json_response({"status": "autopilot_started", "mode": "AUTOPILOT"})
-
-        async def stop_autopilot(request):
-            """Disable autonomous cycle looping (Graceful Pause)."""
-            await self.bus.publish("SYSTEM_CONTROL", {"action": "STOP_AUTOPILOT"}, "HTTP")
-            return web.json_response({"status": "autopilot_stopped", "mode": "MANUAL"})
-
-        async def stream_logs(request):
-            response = web.StreamResponse(
-                status=200,
-                reason="OK",
-                headers={
-                    "Content-Type": "text/event-stream",
-                    "Cache-Control": "no-cache",
-                    "Connection": "keep-alive",
-                    "Access-Control-Allow-Origin": "*",
-                },
-            )
-            await response.prepare(request)
-
-            queue = asyncio.Queue()
-            self.sse_clients.append(queue)
-
-            try:
-                while True:
-                    event = await queue.get()
-                    data = json.dumps(event)
-                    await response.write(f"data: {data}\n\n".encode())
-            except asyncio.CancelledError:
-                pass
-            finally:
-                self.sse_clients.remove(queue)
-
-            return response
-
-        async def auth_handler(request):
-            """Handle authentication check."""
-            # Mock auth for now, or validate against Kalshi if needed
-            # In 2-tier, we trust the client if they can hit localhost
-            return web.json_response({
-                "isAuthenticated": True,
-                "user": {
-                    "id": "user_1",
-                    "email": "demo@kalshi.com",
-                    "name": "Kalshi Trader"
-                }
-            })
-
-        async def get_pnl(request):
-            """Get PnL history (simulated for now)."""
-            # In a real scenario, query database for balance history
-            current_balance = self.vault.current_balance / 100
-            
-            # Generate mock history for the last 24h
-            now = datetime.now()
-            history = []
-            for i in range(24):
-                ts = now.timestamp() - (i * 3600)
-                # Simulated fluctuation
-                val = current_balance - (i * 5) 
-                history.append({
-                    "timestamp": datetime.fromtimestamp(ts).isoformat(),
-                    "balance": val
-                })
-            
-            return web.json_response({
-                "currentBalance": current_balance,
-                "history": history[::-1] # Oldest first
-            })
-
-        async def get_pnl_heatmap(request):
-            """Get daily PnL heatmap."""
-            # Mock data for heatmap
-            heatmap = []
-            import random
-            today = datetime.now()
-            for i in range(30): # Last 30 days
-                date = today.timestamp() - (i * 86400)
-                heatmap.append({
-                    "date": datetime.fromtimestamp(date).strftime("%Y-%m-%d"),
-                    "pnl": random.uniform(-50, 100),
-                    "count": random.randint(1, 10)
-                })
-            return web.json_response({"heatmap": heatmap})
-
-        async def trigger_ragnarok(request):
-            """Emergency liquidation protocol."""
-            await self.bus.publish(
-                "SYSTEM_LOG",
-                {
-                    "level": "ERROR",
-                    "message": "[GHOST] 🔥 RAGNAROK PROTOCOL INITIATED",
-                    "agent_id": 1,
-                    "timestamp": datetime.now().isoformat(),
-                },
-                "GHOST",
-            )
-            await execute_ragnarok(kalshi_client, self.vault)
-            return web.json_response({"status": "ragnarok_executed", "message": "Emergency liquidation complete."})
-
-        async def get_env_health(request):
-            """Verify 'Stay Alive' environment integrity."""
-            import os
-            
-            # 1. Symlink Integrity
-            opencode_skills_ok = os.path.islink(".opencode/skills")
-            agent_workflows_ok = os.path.islink(".agent/workflows")
-            
-            # 2. Project Soul Status
-            soul_path = "ai-env/soul/identity.md"
-            soul_exists = os.path.exists(soul_path)
-            last_snapshot = "No snapshot found."
-            
-            if soul_exists:
-                try:
-                    with open(soul_path) as f:
-                        lines = f.readlines()
-                        # Find the last snapshot (lines starting with **Snapshot**)
-                        snapshots = [l for l in lines if l.startswith("**Snapshot**")]
-                        if snapshots:
-                            last_snapshot = snapshots[-1].replace("**Snapshot**: ", "").strip()
-                except Exception as e:
-                    last_snapshot = f"Error reading soul: {e}"
-
-            return web.json_response({
-                "symlinks": {
-                    "opencode_skills": "OK" if opencode_skills_ok else "BROKEN",
-                    "agent_workflows": "OK" if agent_workflows_ok else "BROKEN"
-                },
-                "project_soul": {
-                    "exists": soul_exists,
-                    "last_intuition": last_snapshot
-                },
-                "status": "HEALTHY" if (opencode_skills_ok and agent_workflows_ok and soul_exists) else "DEGRADED"
-            })
-
-        app.router.add_get("/env-health", get_env_health)
-        app.router.add_post("/trigger", trigger_cycle)
-        app.router.add_post("/kill-switch", activate_kill_switch)
-        app.router.add_post("/deactivate-kill-switch", deactivate_kill_switch)
-        app.router.add_post("/reset", reset_system)
-        app.router.add_post("/cancel", cancel_cycle)
-        app.router.add_post("/auth", auth_handler)
-        app.router.add_get("/pnl", get_pnl)
-        app.router.add_get("/pnl/heatmap", get_pnl_heatmap)
-        app.router.add_post("/ragnarok", trigger_ragnarok) # Optional specific endpoint
-        app.router.add_get("/health", health_check)
-        app.router.add_post("/autopilot/start", start_autopilot)
-        app.router.add_post("/autopilot/stop", stop_autopilot)
-        app.router.add_get("/stream", stream_logs)
-
-        runner = web.AppRunner(app)
-        await runner.setup()
-        site = web.TCPSite(runner, "0.0.0.0", 3002)
-        await site.start()
-
-        print(f"{Fore.CYAN}[GHOST] HTTP Server online at http://0.0.0.0:3002{Style.RESET_ALL}")
-
-        # Subscribe to bus events for SSE broadcast
-        await self.bus.subscribe("SYSTEM_LOG", self._broadcast_to_sse)
-        await self.bus.subscribe("VAULT_UPDATE", self._broadcast_to_sse)
-        await self.bus.subscribe("SIM_RESULT", self._broadcast_to_sse)
-        await self.bus.subscribe("SYSTEM_STATE", self._broadcast_to_sse)
-
-    async def _broadcast_to_sse(self, message):
-        """Broadcast bus events to all SSE clients."""
-        event_type = message.topic
-        payload = message.payload
-
-        formatted_event = None
-
-        # 4-Agent Phase Mapping
-        AGENT_TO_PHASE = {
-            1: 1,  # SOUL
-            2: 2,  # SENSES
-            3: 3,  # BRAIN
-            4: 4,  # HAND
-            5: 4,  # Gateway (part of Hand output)
-        }
-
-        if event_type == "SYSTEM_LOG":
-            agent_id = payload.get("agent_id", 1)
-            phase_id = AGENT_TO_PHASE.get(agent_id, 1)
-
-            formatted_event = {
-                "type": "LOG",
-                "log": {
-                    "id": f"log-{datetime.now().timestamp()}",
-                    "timestamp": payload.get("timestamp", datetime.now().isoformat()),
-                    "agentId": agent_id,
-                    "cycleId": self.cycle_count,
-                    "phaseId": phase_id,
-                    "message": payload.get("message", ""),
-                    "level": payload.get("level", "INFO"),
-                },
-            }
-        elif event_type == "VAULT_UPDATE":
-            formatted_event = {"type": "VAULT", "state": payload}
-        elif event_type == "SIM_RESULT":
-            formatted_event = {"type": "SIMULATION", "state": payload}
-        elif event_type == "SYSTEM_STATE":
-            formatted_event = {"type": "STATE", "state": payload}
-
-        if formatted_event:
-            for queue in self.sse_clients:
-                try:
-                    await queue.put(formatted_event)
-                except:
-                    pass
+        """Initialize and start the HTTP server."""
+        self.http_server = HttpServer(
+            bus=self.bus,
+            vault=self.vault,
+            execute_cycle_fn=self.execute_single_cycle,
+            cycle_count_fn=lambda: self.cycle_count,
+            is_processing_fn=lambda: self.is_processing,
+            set_kill_switch_fn=lambda value: setattr(self, 'manual_kill_switch', value),
+            reset_system_fn=lambda: setattr(self, 'is_processing', False),
+            cancel_cycle_fn=lambda: setattr(self, 'is_processing', False),
+            kalshi_client=kalshi_client,
+        )
+        await self.http_server.start()
 
     async def run(self):
         """Main event loop."""

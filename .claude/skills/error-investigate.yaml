@@ -1,0 +1,70 @@
+name: error-investigate
+description: Investigate and analyze errors in the Sentient Alpha trading engine
+
+codebase_instructions: |
+  ## Error System Overview
+
+  The engine has a centralized error handling system:
+
+  ### Error Codes (core/error_codes.py)
+  - **ErrorSeverity**: CRITICAL(5), HIGH(4), MEDIUM(3), LOW(2), INFO(1)
+  - **ErrorDomain**: NETWORK, TRADING, INTELLIGENCE, DATA, AUTH, CONFIG, SYSTEM
+  - **ErrorCodes**: Pre-defined codes with messages and hints
+
+  ### Error Manager (core/error_manager.py)
+  - Centralized error tracking and handling
+  - Actions: LOG_ONLY, RETRY, SHUTDOWN, RECOVER
+  - Global instance via get_error_manager()
+
+  ### Error Dispatcher (core/error_dispatcher.py)
+  - Dispatches errors to terminal and frontend via SSE
+  - Error deduplication (60-second window)
+  - Persistent logging to Synapse
+
+  ## Usage
+
+  ```bash
+  # Investigate specific error code
+  /error-investigate BRAIN-001
+
+  # Show recent errors
+  /error-investigate recent
+
+  # Show recent critical errors
+  /error-investigate recent --severity CRITICAL
+
+  # Show errors by domain
+  /error-investigate recent --domain TRADING
+  ```
+
+  ## Investigation Steps
+
+  1. Look up error code in error_codes.py
+  2. Check error_manager.py for handling logic
+  3. Search codebase for where error is raised
+  4. Review error_dispatcher.py for propagation
+  5. Check recent logs if available
+
+type: docker
+dockerfile: |
+  FROM python:3.12-slim
+  WORKDIR /app
+  COPY scripts/error_investigate.py .
+  ENTRYPOINT ["python", "error_investigate.py"]
+
+args:
+  - name: error_code
+    description: Error code to investigate (e.g., BRAIN-001, NETWORK_TIMEOUT)
+    required: false
+  - name: recent
+    description: Show recent errors
+    required: false
+  - name: severity
+    description: Filter by severity (CRITICAL, HIGH, MEDIUM, LOW, INFO)
+    required: false
+  - name: domain
+    description: Filter by domain (NETWORK, TRADING, INTELLIGENCE, DATA, AUTH, CONFIG, SYSTEM)
+    required: false
+  - name: agent
+    description: Filter by agent (SOUL, SENSES, BRAIN, HAND)
+    required: false

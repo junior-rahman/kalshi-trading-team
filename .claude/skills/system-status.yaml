@@ -1,0 +1,41 @@
+name: system-status
+description: Check system health, agents, vault, and signals
+
+allowed_abilities:
+  - Run shell commands
+
+prompt: |
+  Check Sentient Alpha system status (health, agents, vault, signals).
+
+  ## Usage
+
+  ```bash
+  /system-status              # Full system overview
+  /system-status --health     # React + Python health check
+  /system-status --agents     # 4 Mega-Agents status via HTTP API
+  /system-status --vault      # Balance, positions, risk metrics
+  /system-status --signals    # Latest persistent trade signals
+  /system-status --json       # Machine-readable output where supported
+  ```
+
+  ## Commands
+
+  ```bash
+  # Full health check (React + Python tiers)
+  python3 ai-env/skills/core-ops/scripts/health_check.py
+
+  # Agent status via HTTP API on port 3002
+  python3 ai-env/skills/core-ops/scripts/agent_status.py
+
+  # Vault status (balance, positions, risk)
+  python3 ai-env/skills/core-ops/scripts/vault_status.py
+
+  # Latest trade signals from Synapse (SQLite)
+  python3 ai-env/skills/market-intel/scripts/inspect_signals.py
+  ```
+
+  ## HTTP API Endpoints (Port 3002)
+
+  - `GET /health` - System health
+  - `GET /autopilot/status` - Autopilot state
+  - `GET /synapse/queues` - Queue states

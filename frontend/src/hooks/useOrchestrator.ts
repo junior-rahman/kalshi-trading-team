@@ -1,8 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { useStore } from '../store/useStore';
 import { LogEntry, TimelineEventType, TimelineEvent } from '@shared/types';
-
-const ENGINE_URL = '/api';
+import { ENGINE_URL } from '../config';
 const PLAYBACK_SPEED_MS = 250;
 
 // Helper to determine phase for data events
@@ -27,23 +26,46 @@ export const useOrchestrator = (isLoggedIn: boolean, isPaperTrading: boolean) =>
   const store = useStore();
   const eventBuffer = useRef<any[]>([]);
 
-  // SSE Connection
+  // SSE Connection with Reconnection
   useEffect(() => {
     if (!isLoggedIn) return;
 
-    const eventSource = new EventSource(`${ENGINE_URL}/stream`);
+    let eventSource: EventSource;
+    let retryCount = 0;
+    const maxRetries = 10;
+    let retryTimeout: ReturnType<typeof setTimeout>;
 
-    eventSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      eventBuffer.current.push(data);
+    const connect = () => {
+      eventSource = new EventSource(`${ENGINE_URL}/stream`);
+
+      eventSource.onopen = () => {
+        retryCount = 0; // Reset on successful connection
+      };
+
+      eventSource.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        eventBuffer.current.push(data);
+      };
+
+      eventSource.onerror = (err) => {
+        console.error('SSE Connection Error:', err);
+        eventSource.close();
+
+        if (retryCount < maxRetries) {
+          const delay = Math.min(1000 * Math.pow(2, retryCount), 30000);
+          retryCount++;
+          console.log(`SSE reconnecting in ${delay}ms (attempt ${retryCount}/${maxRetries})`);
+          retryTimeout = setTimeout(connect, delay);
+        }
+      };
     };
 
-    eventSource.onerror = (err) => {
-      console.error('SSE Connection Error:', err);
-      // Optional: Logic to reconnect or show status
-    };
+    connect();
 
-    return () => eventSource.close();
+    return () => {
+      clearTimeout(retryTimeout);
+      eventSource?.close();
+    };
   }, [isLoggedIn]);
 
   // Cinematic Playback Loop
@@ -125,17 +147,8 @@ export const useOrchestrator = (isLoggedIn: boolean, isPaperTrading: boolean) =>
     }
   }, [store.isProcessing, isPaperTrading]);
 
-  // Autopilot Logic
-  useEffect(() => {
-    let timeoutId: NodeJS.Timeout;
-    if (store.autoPilot && !store.isProcessing && store.cycleCount > 0) {
-      timeoutId = setTimeout(() => {
-        console.log('[Autopilot] Starting next cycle...');
-        runOrchestrator();
-      }, 2000);
-    }
-    return () => clearTimeout(timeoutId);
-  }, [store.autoPilot, store.isProcessing, store.cycleCount, runOrchestrator]);
+  // Autopilot is managed by the backend SoulAgent.
+  // Frontend only sends START/STOP commands via /autopilot/start and /autopilot/stop endpoints.
 
   const handleCancelCycle = async () => {
     try {

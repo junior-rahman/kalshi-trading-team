@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
-import { CONFIG } from '../config';
+import { CONFIG, ENGINE_URL } from '../config';
 import { useStore } from '../store/useStore';
-
-const ENGINE_URL = 'http://localhost:3002';
 
 export const useAuth = (
   addLog: (msg: string, id: number, level: string) => void,

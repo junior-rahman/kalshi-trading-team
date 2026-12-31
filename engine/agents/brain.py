@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 from agents.base import BaseAgent
 from core.bus import EventBus
-from core.db import log_to_db
+
 
 try:
     from google import genai
@@ -36,8 +36,8 @@ class BrainAgent(BaseAgent):
     SIMULATION_ITERATIONS = 10000
     MAX_VARIANCE = 0.25  # Maximum acceptable variance
 
-    def __init__(self, agent_id: int, bus: EventBus, senses_agent=None, synapse: Synapse = None):
-        super().__init__("BRAIN", agent_id, bus, synapse)
+    def __init__(self, agent_id: int, bus: EventBus, senses_agent=None):
+        super().__init__("BRAIN", agent_id, bus)
         self.senses = senses_agent
         self.execution_queue: list[dict] = []
         self.trading_instructions = ""
@@ -52,34 +52,34 @@ class BrainAgent(BaseAgent):
         
         # OpenCode Personas
         self.personas = {
-            "optimist": "OPTIMIST: Argue why this is a great opportunity.",
-            "critic": "CRITIC: Argue against this trade."
+            "optimist": "OPTIMIST: " + self.OPTIMIST_PROMPT,
+            "critic": "CRITIC: " + self.CRITIC_PROMPT
         }
-        self.load_personas()
+        # self.load_personas() # REMOVED: ai-env dependency
 
-    def load_personas(self):
-        """Load character definitions from the centralized ai-env library"""
-        base_path = "ai-env/personas"
-        try:
-            opt_path = os.path.join(base_path, "optimist.md")
-            cri_path = os.path.join(base_path, "critic.md")
-            
-            if os.path.exists(opt_path):
-                with open(opt_path) as f:
-                    self.personas["optimist"] = f"OPTIMIST: {f.read().strip()}"
-            
-            if os.path.exists(cri_path):
-                with open(cri_path) as f:
-                    self.personas["critic"] = f"CRITIC: {f.read().strip()}"
-                    
-        except Exception as e:
-            print(f"[BRAIN] Persona Load Warning: {e}")
-        else:
-            self.client = None
+    OPTIMIST_PROMPT = """
+Role: Growth-biased Committee Member
+
+Focus:
+- High-probability trades based on technical data.
+- Alignment between market title and news context.
+- Emphasizing positive Expected Value (EV).
+- Protecting the capital while seeking aggressive alpha.
+""".strip()
+
+    CRITIC_PROMPT = """
+Role: Risk-biased Committee Member
+
+Focus:
+- Detecting liquidity traps and slippage thresholds.
+- Identifying "Priced In" news that offers no value gap.
+- Variance sensitivity in Monte Carlo simulations.
+- Protecting the hard floor ($255) at all costs.
+""".strip()
 
     async def setup(self):
         await self.log("Brain online. Intelligence & Decision engine ready.")
-        await self.bus.subscribe("OPPORTUNITIES_READY", self.process_opportunities)
+        await self.bus.subscribe("OPPORTUNITY_FOUND", self.process_opportunity_event)
         await self.bus.subscribe("INSTRUCTIONS_UPDATE", self.update_instructions)
 
     async def update_instructions(self, message):
@@ -87,45 +87,26 @@ class BrainAgent(BaseAgent):
         self.trading_instructions = message.payload.get("instructions", "")
         await self.log("Trading instructions updated from Soul.")
 
-    async def process_opportunities(self, message):
-        """Process queued opportunities > Synapse (Primary) or Senses (Legacy)"""
-        
-        # 1. Synapse Flow (Persistent Queue)
-        if self.synapse:
-            try:
-                opp_model = await self.synapse.opportunities.pop()
-                if opp_model:
-                    await self.log(f"🧠 Synapse Input: {opp_model.ticker}")
-                    
-                    # Map Pydantic Model -> Legacy Dict for compatibility
-                    opp_dict = opp_model.model_dump()
-                    
-                    # Fix Price: Model has int (50), Brain logic expects float (0.50)
-                    kalshi_cents = opp_model.market_data.yes_price
-                    opp_dict["kalshi_price"] = kalshi_cents / 100.0
-                    
-                    # Ensure flattened structure matches expectations
-                    opp_dict["market_data"] = opp_model.market_data.model_dump()
-                    
-                    await self.process_single_opportunity(opp_dict)
-                    return # Process one at a time per event
-                    
-            except Exception as e:
-                await self.log(f"Synapse Pop Error: {e}", level="ERROR")
+    async def process_opportunity_event(self, message):
+        """Process incoming opportunity event from Senses"""
+        try:
+            # Event Payload is the Opportunity Model (as dict)
+            opp_dict = message.payload
+            
+            # Simple validation/adjustment if needed
+            if "kalshi_price" not in opp_dict and "market_data" in opp_dict:
+                 # Ensure float price is available if model passed cents
+                 m_data = opp_dict["market_data"]
+                 if isinstance(m_data, dict):
+                     cents = m_data.get("yes_price", 50)
+                     opp_dict["kalshi_price"] = cents / 100.0
+            
+            await self.log(f"🧠 Brain Received: {opp_dict.get('ticker')}")
+            await self.process_single_opportunity(opp_dict)
 
-        # 2. Legacy Flow (Direct Senses Link)
-        if not self.senses:
-            return
+        except Exception as e:
+            await self.log(f"Opportunity Event Error: {e}", level="ERROR")
 
-        opportunity = self.senses.pop_opportunity()
-        if opportunity:
-            await self.process_single_opportunity(opportunity)
-
-    async def run_intelligence(self, opp_queue: asyncio.Queue, exec_queue: asyncio.Queue):
-        """Process opportunities from shared queue (Engine-driven)"""
-        if not opp_queue.empty():
-            opportunity = await opp_queue.get()
-            await self.process_single_opportunity(opportunity)
 
     async def process_single_opportunity(self, opportunity: dict):
         """Core analysis logic"""
@@ -289,55 +270,44 @@ Respond in JSON format:
         }
         
         # 1. Synapse Integration
-        if self.synapse:
-            try:
-                # Reconstruct Opportunity for the Signal
-                m_data_raw = target.get("market_data", {})
-                m_data = MarketData(
-                    ticker=target.get("ticker", ""),
-                    title=m_data_raw.get("title", ""),
-                    subtitle=m_data_raw.get("subtitle", ""),
-                    yes_price=int(target.get("kalshi_price", 0.5) * 100),
-                    no_price=m_data_raw.get("no_price", 0),
-                    volume=int(m_data_raw.get("volume", 0)),
-                    expiration=m_data_raw.get("expiration_time", ""),
-                    raw_response=m_data_raw
-                )
-                
-                opp = Opportunity(
-                    id=target.get("id", str(uuid.uuid4())),
-                    ticker=target.get("ticker", ""),
-                    market_data=m_data
-                )
-                
-                signal_model = ExecutionSignal(
-                    id=execution_package["signal_id"],
-                    target_opportunity=opp,
-                    confidence=execution_package["confidence"],
-                    monte_carlo_ev=execution_package["monte_carlo_ev"],
-                    reasoning=execution_package["reasoning"],
-                    suggested_count=execution_package["suggested_size"] or 10,
-                    status="PENDING"
-                )
-                
-                await self.synapse.executions.push(signal_model)
-                await self.log(f"Synapse Push (EXECUTION): {target['ticker']}")
-            except Exception as e:
-                await self.log(f"Synapse Execution Push Failed: {e}", level="ERROR")
+        # 1. EventBus Integration (Fire and Forget)
+        try:
+            # Reconstruct Opportunity for the Signal
+            m_data_raw = target.get("market_data", {})
+            m_data = MarketData(
+                ticker=target.get("ticker", ""),
+                title=m_data_raw.get("title", ""),
+                subtitle=m_data_raw.get("subtitle", ""),
+                yes_price=int(target.get("kalshi_price", 0.5) * 100),
+                no_price=m_data_raw.get("no_price", 0),
+                volume=int(m_data_raw.get("volume", 0)),
+                expiration=m_data_raw.get("expiration_time", ""),
+                raw_response=m_data_raw
+            )
+            
+            opp = Opportunity(
+                id=target.get("id", str(uuid.uuid4())),
+                ticker=target.get("ticker", ""),
+                market_data=m_data
+            )
+            
+            signal_model = ExecutionSignal(
+                id=execution_package["signal_id"],
+                target_opportunity=opp,
+                confidence=execution_package["confidence"],
+                monte_carlo_ev=execution_package["monte_carlo_ev"],
+                reasoning=execution_package["reasoning"],
+                suggested_count=execution_package["suggested_size"] or 10,
+                status="PENDING"
+            )
+            
+            # Publish!
+            await self.bus.publish("EXECUTION_SIGNAL", signal_model.model_dump(), self.name)
+            await self.log(f"Published Execution Signal: {target['ticker']}")
+            
+        except Exception as e:
+            await self.log(f"Event Execution Publish Failed: {e}", level="ERROR")
 
-        # 2. Legacy Flow (Keep for Hand compatibility until Hand is refactored)
-        self.execution_queue.append(target)
-        await log_to_db("execution_queue", execution_package)
-        await self.bus.publish(
-            "EXECUTION_READY",
-            {
-                "ticker": target.get("ticker", ""),
-                "signal_id": execution_package["signal_id"],
-                "confidence": execution_package["confidence"],
-                "ev": execution_package["monte_carlo_ev"],
-            },
-            self.name,
-        )
 
     def pop_execution_target(self) -> dict | None:
         """Get next target for Hand to execute"""
