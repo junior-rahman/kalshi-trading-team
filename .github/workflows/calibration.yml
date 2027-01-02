@@ -62,19 +62,6 @@ jobs:
             --count "${{ inputs.count || 15 }}" \
             --variant "${{ inputs.variant || 'blind' }}"
 
-      - name: Build report
-        if: always()
-        run: |
-          {
-            echo "# Calibration report"
-            echo
-            echo "_Updated $(date -u '+%Y-%m-%d %H:%M UTC')_"
-            echo
-            echo '```'
-            python -m research.analyze --variant blind || true
-            echo '```'
-          } > research/REPORT.md
-
       # Only a run that actually collected may commit. Previously this was
       # `if: always()`, so a failed collection still rewrote REPORT.md with a
       # new timestamp, committed it, and looked exactly like a healthy day.
@@ -85,11 +72,23 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Commit only when the DATASET changed. Gating on the report
-          # instead is what produced 50 "calibration sample" commits whose
-          # only content was a new timestamp: the report is regenerated every
-          # run, so it always differs, even when nothing was collected. Run 96
-          # proved the first version of this guard was not enough -- it
+
+          # The dataset is a binary SQLite file, which git cannot merge. The
+          # previous `git pull --rebase` died on "Cannot merge binary files"
+          # whenever the branch moved under a run, losing predictions a model
+          # had already been paid to produce (run 99). Rows merge where bytes
+          # cannot: take the branch as it stands now, then union this run's
+          # rows into it. UNIQUE (ticker, variant, asked_at) makes that
+          # idempotent, so a retry is safe.
+          cp research/predictions.db "$RUNNER_TEMP/ours.db"
+          git fetch origin "$GITHUB_REF_NAME"
+          git reset --hard "origin/$GITHUB_REF_NAME"
+          python -m research.merge_db "$RUNNER_TEMP/ours.db" research/predictions.db
+
+          # Commit only when the DATASET changed. Gating on the report instead
+          # is what produced 50 commits whose only content was a new timestamp:
+          # the report is regenerated every run, so it always differs. Run 96
+          # proved gating on the step succeeding was not enough either -- it
           # succeeded, stored 0 predictions, and still committed.
           # Settlements count as data: they change the database too.
           git add -f research/predictions.db
@@ -97,9 +96,20 @@ jobs:
             echo "No new predictions or settlements this run; report left as is."
             exit 0
           fi
+
+          # Built after the merge so it describes what is being committed.
+          {
+            echo "# Calibration report"
+            echo
+            echo "_Updated $(date -u '+%Y-%m-%d %H:%M UTC')_"
+            echo
+            echo '```'
+            python -m research.analyze --variant blind || true
+            echo '```'
+          } > research/REPORT.md
+
           git add -f research/REPORT.md
           git commit -m "chore(research): calibration sample $(date -u +%F) [skip ci]"
-          git pull --rebase --autostash
           git push
 
       - name: Upload run log

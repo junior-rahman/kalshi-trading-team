@@ -233,6 +233,27 @@ def test_a_run_that_collects_nothing_cannot_commit():
     assert "if git diff --staged --quiet; then" not in commit_step
 
 
+def test_the_dataset_is_merged_by_rows_not_rebased():
+    """A binary SQLite file cannot be rebased.
+
+    Run 99 collected five predictions, found main had moved, and died in
+    `git pull --rebase` with "Cannot merge binary files" -- losing data a model
+    had already been paid to produce. The commit step must union rows instead.
+    """
+    workflow = (
+        Path(__file__).parent.parent / ".github" / "workflows" / "calibration.yml"
+    ).read_text()
+
+    assert "research.merge_db" in workflow, "the dataset is not merged by rows"
+    # Matched as a command line, not as prose: the comment above it in the
+    # workflow explains the rebase that was removed, and naming the thing you
+    # removed should not fail the test that checks it is gone.
+    commands = [ln.strip() for ln in workflow.splitlines() if not ln.strip().startswith("#")]
+    assert not any(ln.startswith("git pull --rebase") for ln in commands), (
+        "a rebase is back; it cannot merge the binary database"
+    )
+
+
 def test_the_report_distinguishes_waiting_from_stalled():
     """Settled count alone cannot tell a young study from a dead one.
 
